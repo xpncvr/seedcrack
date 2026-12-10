@@ -3,17 +3,20 @@ pub enum Version {
     V1_21_11,
     V26_1_1,
     V26_2,
+    V26_3,
 }
 
 impl Version {
-    pub const ALL: [Version; 3] = [Version::V1_21_11, Version::V26_1_1, Version::V26_2];
-    pub const LATEST: Version = Version::V26_2;
+    pub const ALL: [Version; 4] =
+        [Version::V1_21_11, Version::V26_1_1, Version::V26_2, Version::V26_3];
+    pub const LATEST: Version = Version::V26_3;
 
     pub const fn protocol(self) -> i32 {
         match self {
             Version::V1_21_11 => 774,
             Version::V26_1_1 => 775,
             Version::V26_2 => 776,
+            Version::V26_3 => 777,
         }
     }
 
@@ -26,6 +29,7 @@ impl Version {
             Version::V1_21_11 => "1.21.11",
             Version::V26_1_1 => "26.1.1",
             Version::V26_2 => "26.2",
+            Version::V26_3 => "26.3",
         }
     }
 }

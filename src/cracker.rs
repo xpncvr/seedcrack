@@ -271,6 +271,7 @@ pub struct Cracker {
     pillars: Option<PillarObservation>,
     hashed: Option<i64>,
     hash_failed: bool,
+    hash_ignored: bool,
 
     pillar_seeds: Option<Vec<u16>>,
     structure_seeds: Option<Vec<i64>>,
@@ -316,6 +317,7 @@ impl Cracker {
             pillars: None,
             hashed: None,
             hash_failed: false,
+            hash_ignored: false,
             pillar_seeds: None,
             structure_seeds: None,
             world_seeds: None,
@@ -364,7 +366,7 @@ impl Cracker {
                 }
             }
             Observation::Decorator(d) => {
-                if self.decorators.contains(&d) {
+                if self.decorators.iter().any(|held| *held == d || held.same_geode(&d)) {
                     false
                 } else {
                     self.decorators.push(d);
@@ -436,6 +438,7 @@ impl Cracker {
         *self = Cracker {
             range: self.range,
             mode: self.mode,
+            hash_ignored: self.hash_ignored,
             next_job: self.next_job,
             bedrock_on: self.bedrock_on,
             survivor_limit: self.survivor_limit,
@@ -458,7 +461,41 @@ impl Cracker {
     }
 
     pub fn confirmed_seed(&self) -> Option<i64> {
-        self.world_seed().filter(|&w| self.hashed == Some(hash::obfuscate(w)))
+        self.world_seed().filter(|&w| self.usable_hash() == Some(hash::obfuscate(w)))
+    }
+
+    fn usable_hash(&self) -> Option<i64> {
+        self.hashed.filter(|_| !self.hash_ignored)
+    }
+
+    pub fn set_ignore_hash(&mut self, on: bool) {
+        if self.hash_ignored == on {
+            return;
+        }
+        self.hash_ignored = on;
+        self.hash_failed = false;
+        if self.hashed.is_some() {
+            self.world_seeds = None;
+            if self.job.as_ref().is_some_and(|j| matches!(j.kind, JobKind::WorldByHash { .. } | JobKind::WorldByDecorators { .. })) {
+                self.job = None;
+            }
+        }
+        self.dirty = true;
+    }
+
+    pub fn forget_decorators(&mut self, kind: DecoratorKind) {
+        let before = self.decorators.len();
+        self.decorators.retain(|d| d.kind != kind);
+        if self.decorators.len() == before {
+            return;
+        }
+        if self.job.as_ref().is_some_and(|j| matches!(j.kind, JobKind::WorldByDecorators { .. })) {
+            self.job = None;
+        }
+        if self.world_seeds.as_ref().is_some_and(Vec::is_empty) {
+            self.world_seeds = None;
+        }
+        self.dirty = true;
     }
 
     fn bedrock_active(&self) -> bool {
@@ -538,7 +575,7 @@ impl Cracker {
             }
             return self.band_results.contains(&BandResult::Pending).then_some(BedrockNeed::Collecting);
         }
-        let hash_usable = self.hashed.is_some() && !self.hash_failed;
+        let hash_usable = self.usable_hash().is_some() && !self.hash_failed;
         (!hash_usable && self.world_seeds.is_none() && self.overworld.len() < self.overworld_min)
             .then_some(BedrockNeed::VisitOverworld)
     }
@@ -631,7 +668,7 @@ impl Cracker {
     }
 
     pub fn hashed_seed(&self) -> Option<i64> {
-        self.hashed
+        self.usable_hash()
     }
 
     pub fn pillar_seeds(&self) -> Option<&[u16]> {
@@ -948,7 +985,7 @@ impl Cracker {
         if structures.is_empty() || structures.len() > MAX_STRUCTURE_SEEDS || self.world_seeds.is_some() {
             return;
         }
-        if let (Some(hashed), false) = (self.hashed, self.hash_failed) {
+        if let (Some(hashed), false) = (self.usable_hash(), self.hash_failed) {
             self.start(JobKind::WorldByHash { hashed, structures });
             return;
         }
@@ -986,7 +1023,7 @@ impl Cracker {
             (Some(s), _) if s.is_empty() => Vec::new(),
             (None, _) => structure_hints(self.liftable_count() < LIFT_COUNT),
             (Some(s), None) if s.len() > MAX_STRUCTURE_SEEDS => structure_hints(false),
-            (Some(_), None) if self.hashed.is_some() && !self.hash_failed => Vec::new(),
+            (Some(_), None) if self.usable_hash().is_some() && !self.hash_failed => Vec::new(),
             (Some(_), Some(w)) if w.is_empty() => Vec::new(),
             (Some(_), _) => FinderKind::ALL
                 .into_iter()

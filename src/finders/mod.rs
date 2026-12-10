@@ -9,6 +9,7 @@ mod dungeon;
 mod end_city;
 mod end_gateway;
 mod end_pillars;
+mod geode;
 mod igloo;
 mod jungle_temple;
 mod monument;
@@ -45,10 +46,11 @@ pub enum FinderKind {
     EndGateway,
     Dungeon,
     DesertWell,
+    Geode,
 }
 
 impl FinderKind {
-    pub const ALL: [FinderKind; 14] = [
+    pub const ALL: [FinderKind; 15] = [
         FinderKind::BuriedTreasure,
         FinderKind::DesertPyramid,
         FinderKind::JungleTemple,
@@ -63,6 +65,7 @@ impl FinderKind {
         FinderKind::EndGateway,
         FinderKind::Dungeon,
         FinderKind::DesertWell,
+        FinderKind::Geode,
     ];
 
     pub const fn dimension(self) -> Dimension {
@@ -88,6 +91,7 @@ impl FinderKind {
             FinderKind::EndGateway => Yields::Decorator(DecoratorKind::EndGateway),
             FinderKind::Dungeon => Yields::Decorator(DecoratorKind::Dungeon),
             FinderKind::DesertWell => Yields::Decorator(DecoratorKind::DesertWell),
+            FinderKind::Geode => Yields::Decorator(DecoratorKind::Geode),
         }
     }
 
@@ -107,6 +111,7 @@ impl FinderKind {
             FinderKind::EndGateway => "End gateway",
             FinderKind::Dungeon => "Dungeon",
             FinderKind::DesertWell => "Desert well",
+            FinderKind::Geode => "Geode",
         }
     }
 
@@ -126,6 +131,7 @@ impl FinderKind {
             FinderKind::EndGateway => 0x6666D2,
             FinderKind::Dungeon => 0xFF0000,
             FinderKind::DesertWell => 0x8080FF,
+            FinderKind::Geode => 0xC080FF,
         }
     }
 
@@ -147,6 +153,7 @@ impl FinderKind {
             FinderKind::EndGateway => end_gateway::find(world, chunk_x, chunk_z, out),
             FinderKind::Dungeon => dungeon::find(world, chunk_x, chunk_z, out),
             FinderKind::DesertWell => desert_well::find(world, chunk_x, chunk_z, out),
+            FinderKind::Geode => geode::find(world, chunk_x, chunk_z, out),
         }
         for f in &mut out[start..] {
             f.color = color;

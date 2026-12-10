@@ -147,6 +147,67 @@ fn wells_and_gateways_match() {
     }
 }
 
+#[test]
+fn geodes_match_their_own_draws() {
+    let range = GenRange::OVERWORLD;
+    let mut rand = WorldgenRandom::new();
+    let mut seen = 0;
+    for cx in -20..20 {
+        for cz in -20..20 {
+            let Some(centre) = crate::decorator::geode_centre(WORLD, range, cx, cz, &mut rand) else {
+                continue;
+            };
+            seen += 1;
+            let [x, y, z] = centre.map(|v| v.round() as i32);
+            for d in [0, -2, 2] {
+                let o = DecoratorObservation { kind: DecoratorKind::Geode, x: x + d, y: y - d, z: z + d, height_above_surface: None };
+                assert!(o.test(WORLD, range, &mut rand), "{o:?}");
+            }
+            let far = DecoratorObservation { kind: DecoratorKind::Geode, x, y: y + 200, z, height_above_surface: None };
+            assert!(!far.test(WORLD, range, &mut rand));
+        }
+    }
+    assert!((40..100).contains(&seen), "{seen} geodes in 1600 chunks");
+}
+
+#[test]
+fn ignored_hash_leaves_the_seed_to_decorators() {
+    let mut cracker = Cracker::new(Version::V26_2);
+    for o in liftable_sightings(WORLD) {
+        cracker.add(o);
+    }
+    cracker.add(Observation::HashedSeed(hash::obfuscate(WORLD)));
+    cracker.set_ignore_hash(true);
+    let events = run(&mut cracker);
+    assert!(!events.contains(&Event::Started(Stage::WorldByHash)), "{events:?}");
+    assert_eq!(cracker.world_seed(), None);
+
+    let mut rand = WorldgenRandom::new();
+    let mut added = 0;
+    'chunks: for cx in -20..20 {
+        for cz in -20..20 {
+            if let Some(c) = crate::decorator::geode_centre(WORLD, GenRange::OVERWORLD, cx, cz, &mut rand) {
+                let [x, y, z] = c.map(|v| v.round() as i32);
+                let o = DecoratorObservation { kind: DecoratorKind::Geode, x, y, z, height_above_surface: None };
+                added += cracker.add(Observation::Decorator(o)) as usize;
+                assert!(!cracker.add(Observation::Decorator(DecoratorObservation { x: x + 1, ..o })));
+                if added == 8 {
+                    break 'chunks;
+                }
+            }
+        }
+    }
+    let events = run(&mut cracker);
+    assert_eq!(cracker.world_seed(), Some(WORLD), "{events:?}");
+
+    cracker.set_ignore_hash(false);
+    cracker.forget_decorators(DecoratorKind::Geode);
+    assert!(cracker.decorators().is_empty());
+    let events = run(&mut cracker);
+    assert!(events.contains(&Event::Started(Stage::WorldByHash)), "{events:?}");
+    assert_eq!(cracker.world_seed(), Some(WORLD));
+}
+
 const WORLD: i64 = -4_172_144_997_902_289_642;
 
 fn liftable_sightings(world: i64) -> Vec<Observation> {
